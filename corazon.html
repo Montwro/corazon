@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explota Corazón</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #000;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        
+        canvas {
+            display: block;
+            cursor: crosshair;
+        }
+        
+        /* Ocultar todo excepto el canvas */
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- Imágenes por defecto (se usarán si no encuentras tus propias imágenes) -->
+    <div class="hidden">
+        <!-- Imagen de fondo de cielo azul simple -->
+        <img id="defaultBg" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==">
+        
+        <!-- Imagen de corazón rojo simple -->
+        <img id="defaultHeart" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCA1MCA1MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTI1IDQyLjA4MzNMMzUuMDgzMyAzMi41QzM4LjMzMzMgMjkuMjUgNDAgMjUuMDgzMyA0MCAyMC4wODMzQzQwIDE0LjI1IDM1LjQxNjcgOS42NjY2NyAyOS41ODMzIDkuNjY2NjdDMjYuNzUgOS42NjY2NyAyNCAxMS4xNjY3IDIyLjA4MzMgMTMuNjY2N0MyMC4xNjY3IDExLjE2NjcgMTcuNDE2NyA5LjY2NjY3IDE0LjU4MzMgOS42NjY2N0M4Ljc1IDkuNjY2NjcgNCAxNC4yNSA0IDIwLjA4MzNDNCAyNS4wODMzIDUuNjY2NjcgMjkuMjUgOC45MTY2NyAzMi41TDE5IDQyLjA4MzNMMjUgNDguMDgzM1oiIGZpbGw9IiNGRjAwMDAiLz4KPC9zdmc+">
+    </div>
+
+    <script>
+        // ============================================
+        // CONFIGURACIÓN DE IMÁGENES
+        // ============================================
+        // Cambia estos nombres por los de tus imágenes
+        const FONDO_IMAGEN = 'cielo.jpg';   // Tu imagen de fondo
+        const CORAZON_IMAGEN = 'corazon.png'; // Tu imagen de corazón
+        
+        // ============================================
+        // INICIALIZACIÓN
+        // ============================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Ajustar canvas al tamaño de la ventana
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Variables del juego
+        let heart = null;
+        let explosionProgress = 0;
+        let isExploding = false;
+        let heartSize = 60;
+        
+        // Cargar imágenes
+        const bgImage = new Image();
+        const heartImage = new Image();
+        
+        // Intentar cargar imágenes personalizadas
+        bgImage.src = FONDO_IMAGEN;
+        heartImage.src = CORAZON_IMAGEN;
+        
+        let bgLoaded = false;
+        let heartLoaded = false;
+        
+        // Verificar si las imágenes se cargaron correctamente
+        bgImage.onload = function() {
+            bgLoaded = true;
+            console.log("✅ Fondo cargado");
+        };
+        
+        bgImage.onerror = function() {
+            console.log("❌ No se encontró imagen de fondo, usando color sólido");
+            bgLoaded = false;
+        };
+        
+        heartImage.onload = function() {
+            heartLoaded = true;
+            console.log("✅ Corazón cargado");
+            createNewHeart();
+        };
+        
+        heartImage.onerror = function() {
+            console.log("❌ No se encontró imagen de corazón, usando dibujo");
+            heartLoaded = false;
+            createNewHeart();
+        };
+        
+        // ============================================
+        // FUNCIONES DEL JUEGO
+        // ============================================
+        function drawBackground() {
+            // Dibujar fondo (imagen o color sólido)
+            if (bgLoaded && bgImage.complete) {
+                ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+            } else {
+                // Fondo azul cielo como respaldo
+                ctx.fillStyle = '#87CEEB';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Dibujar algunas nubes simples
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                for (let i = 0; i < 5; i++) {
+                    const x = Math.random() * canvas.width;
+                    const y = Math.random() * (canvas.height * 0.4);
+                    const size = 20 + Math.random() * 30;
+                    drawCloud(x, y, size);
+                }
+            }
+        }
+        
+        function drawCloud(x, y, size) {
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.8, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.6, y - size * 0.3, size * 0.6, 0, Math.PI * 2);
+            ctx.arc(x + size * 1.2, y, size * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function createNewHeart() {
+            // Crear un nuevo corazón en posición aleatoria
+            const margin = heartSize + 20;
+            const x = margin + Math.random() * (canvas.width - 2 * margin);
+            const y = margin + Math.random() * (canvas.height - 2 * margin);
+            
+            heart = { x, y, size: heartSize };
+            isExploding = false;
+            explosionProgress = 0;
+        }
+        
+        function drawHeart() {
+            if (!heart) return;
+            
+            if (isExploding) {
+                // Dibujar explosión
+                explosionProgress += 0.15;
+                
+                // Partículas de explosión
+                ctx.fillStyle = '#FF4500';
+                for (let i = 0; i < 8; i++) {
+                    const angle = (i / 8) * Math.PI * 2;
+                    const distance = heart.size * explosionProgress;
+                    const px = heart.x + Math.cos(angle) * distance;
+                    const py = heart.y + Math.sin(angle) * distance;
+                    const pSize = 10 * (1 - explosionProgress);
+                    
+                    if (pSize > 0) {
+                        ctx.beginPath();
+                        ctx.arc(px, py, pSize, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                
+                // Cuando termine la explosión, crear nuevo corazón
+                if (explosionProgress >= 1) {
+                    createNewHeart();
+                }
+            } else {
+                // Dibujar corazón normal
+                if (heartLoaded && heartImage.complete) {
+                    ctx.drawImage(
+                        heartImage, 
+                        heart.x - heart.size/2, 
+                        heart.y - heart.size/2, 
+                        heart.size, 
+                        heart.size
+                    );
+                } else {
+                    // Dibujar corazón de respaldo
+                    drawSimpleHeart(heart.x, heart.y, heart.size);
+                }
+            }
+        }
+        
+        function drawSimpleHeart(x, y, size) {
+            // Corazón rojo simple
+            ctx.fillStyle = '#FF0000';
+            ctx.beginPath();
+            
+            // Parte superior izquierda
+            ctx.moveTo(x, y + size/4);
+            ctx.bezierCurveTo(
+                x, y - size/4,
+                x - size/2, y - size/4,
+                x - size/2, y + size/4
+            );
+            
+            // Parte inferior
+            ctx.bezierCurveTo(
+                x - size/2, y + size/2,
+                x, y + size,
+                x, y + size
+            );
+            
+            // Parte superior derecha
+            ctx.bezierCurveTo(
+                x, y + size,
+                x + size/2, y + size/2,
+                x + size/2, y + size/4
+            );
+            
+            ctx.bezierCurveTo(
+                x + size/2, y - size/4,
+                x, y - size/4,
+                x, y + size/4
+            );
+            
+            ctx.closePath();
+            ctx.fill();
+            
+            // Brillo simple
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.ellipse(x - size/6, y - size/10, size/8, size/10, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function checkHeartClick(mouseX, mouseY) {
+            if (!heart || isExploding) return false;
+            
+            const distance = Math.sqrt(
+                Math.pow(mouseX - heart.x, 2) + Math.pow(mouseY - heart.y, 2)
+            );
+            
+            return distance < heart.size / 2;
+        }
+        
+        function explodeHeart() {
+            isExploding = true;
+            explosionProgress = 0;
+            
+            // Sonido simple de explosión
+            playClickSound();
+        }
+        
+        function playClickSound() {
+            // Sonido simple generado con Web Audio API
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.setValueAtTime(300, audioContext.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(100, audioContext.currentTime + 0.2);
+                
+                gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + 0.2);
+            } catch (e) {
+                // Si no hay soporte de audio, no hacer nada
+            }
+        }
+        
+        // ============================================
+        // BUCLE PRINCIPAL
+        // ============================================
+        function gameLoop() {
+            // Limpiar canvas
+            drawBackground();
+            
+            // Dibujar corazón
+            drawHeart();
+            
+            // Continuar el bucle
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // ============================================
+        // EVENT LISTENERS
+        // ============================================
+        canvas.addEventListener('click', function(event) {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = event.clientX - rect.left;
+            const mouseY = event.clientY - rect.top;
+            
+            if (checkHeartClick(mouseX, mouseY)) {
+                explodeHeart();
+            }
+        });
+        
+        // ============================================
+        // INICIAR JUEGO
+        // ============================================
+        // Iniciar después de un breve retraso para cargar imágenes
+        setTimeout(() => {
+            if (!heart) {
+                createNewHeart();
+            }
+            gameLoop();
+        }, 500);
+        
+        // ============================================
+        // INSTRUCCIONES PARA COMPARTIR
+        // ============================================
+        console.log("=========================================");
+        console.log("🎮 JUEGO MINIMALISTA - EXPLOTA CORAZÓN");
+        console.log("=========================================");
+        console.log("");
+        console.log("📁 PARA USAR TUS IMÁGENES:");
+        console.log("1. Guarda este archivo como 'juego.html'");
+        console.log("2. Pon tus imágenes en la MISMA carpeta:");
+        console.log("   - " + FONDO_IMAGEN + " (fondo)");
+        console.log("   - " + CORAZON_IMAGEN + " (corazón)");
+        console.log("3. Si usas otros nombres, cámbialos arriba");
+        console.log("");
+        console.log("🌐 PARA COMPARTIR EN INTERNET:");
+        console.log("1. Sube la carpeta completa a:");
+        console.log("   - GitHub Pages (gratis)");
+        console.log("   - Netlify (gratis)");
+        console.log("   - Vercel (gratis)");
+        console.log("   - Firebase Hosting (gratis)");
+        console.log("2. O usa servicios como:");
+        console.log("   - Google Drive (compartir como enlace)");
+        console.log("   - Dropbox (compartir enlace público)");
+        console.log("");
+        console.log("📱 EL ENLACE SE VERÁ ASÍ:");
+        console.log("https://tusitio.com/juego.html");
+        console.log("=========================================");
+    </script>
+</body>
+</html>
